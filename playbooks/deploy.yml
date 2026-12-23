@@ -1,0 +1,123 @@
+---
+# Удалённая установка и обновление selective-dhcp (dnsmasq) на готовом Debian/Ubuntu-хосте.
+# Пример запуска:
+#   ansible-playbook -i inventory.yml playbooks/deploy.yml
+#   ansible-playbook -i inventory.yml playbooks/deploy.yml -e config_file=my-config.yml
+
+- name: Развертывание selective-dhcp (dnsmasq)
+  hosts: dhcp_host
+  become: true
+  gather_facts: false
+
+  vars:
+    config_file: "{{ playbook_dir }}/../config.yml"
+    render_script: "{{ playbook_dir }}/../scripts/render_config.py"
+    remote_tmp_conf: "/tmp/selective-dhcp-candidate.conf"
+    remote_target_conf: "/etc/dnsmasq.d/selective-dhcp.conf"
+
+  tasks:
+    - name: Проверить наличие локального файла конфигурации
+      ansible.builtin.stat:
+        path: "{{ config_file }}"
+      register: local_config_stat
+      delegate_to: localhost
+      become: false
+
+    - name: Прервать запуск, если config.yml не создан
+      ansible.builtin.assert:
+        that:
+          - local_config_stat.stat.exists
+          - local_config_stat.stat.isreg
+        fail_msg: >-
+          Файл конфигурации '{{ config_file }}' не найден.
+          Скопируйте config.example.yml в config.yml и заполните список устройств.
+
+    - name: Проверить и сгенерировать конфиг dnsmasq локально
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ render_script }}"
+          - --config
+          - "{{ config_file }}"
+      register: rendered_dnsmasq_conf
+      changed_when: false
+      delegate_to: localhost
+      become: false
+
+    - name: Установить пакет dnsmasq
+      ansible.builtin.apt:
+        name: dnsmasq
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Проверить и атомарно применить конфигурацию dnsmasq
+      block:
+        - name: Загрузить временный конфиг на целевой хост
+          ansible.builtin.copy:
+            content: "{{ rendered_dnsmasq_conf.stdout }}\n"
+            dest: "{{ remote_tmp_conf }}"
+            owner: root
+            group: root
+            mode: "0644"
+
+        - name: Проверить синтаксис через dnsmasq --test
+          ansible.builtin.command:
+            argv:
+              - dnsmasq
+              - --test
+              - "--conf-file={{ remote_tmp_conf }}"
+          changed_when: false
+
+        - name: Убедиться, что каталог /etc/dnsmasq.d существует
+          ansible.builtin.file:
+            path: /etc/dnsmasq.d
+            state: directory
+            owner: root
+            group: root
+            mode: "0755"
+
+        - name: Опубликовать проверенный конфиг в /etc/dnsmasq.d/selective-dhcp.conf
+          ansible.builtin.copy:
+            content: "{{ rendered_dnsmasq_conf.stdout }}\n"
+            dest: "{{ remote_target_conf }}"
+            owner: root
+            group: root
+            mode: "0644"
+          register: target_conf_copy
+
+        - name: Создать каталог systemd drop-in для dnsmasq
+          ansible.builtin.file:
+            path: /etc/systemd/system/dnsmasq.service.d
+            state: directory
+            owner: root
+            group: root
+            mode: "0755"
+
+        - name: Настроить автоперезапуск dnsmasq при сбое
+          ansible.builtin.copy:
+            dest: /etc/systemd/system/dnsmasq.service.d/restart.conf
+            owner: root
+            group: root
+            mode: "0644"
+            content: |
+              [Service]
+              Restart=always
+              RestartSec=3
+          register: dropin_copy
+
+        - name: Перечитать systemd и включить dnsmasq
+          ansible.builtin.systemd:
+            name: dnsmasq
+            daemon_reload: true
+            enabled: true
+            state: "{{ 'restarted' if (target_conf_copy.changed or dropin_copy.changed) else 'started' }}"
+
+        - name: Проверить, что служба dnsmasq активна
+          ansible.builtin.command: systemctl is-active dnsmasq
+          changed_when: false
+      always:
+        - name: Удалить временный файл конфига
+          ansible.builtin.file:
+            path: "{{ remote_tmp_conf }}"
+            state: absent

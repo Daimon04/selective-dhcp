@@ -1,0 +1,24 @@
+# Локальное состояние агентов (team-lead)
+.ai/local
+
+# Личные конфигурации (реальные MAC-адреса, IP, хосты)
+config.yml
+inventory.yml
+*.local.yml
+
+# Python / тесты / виртуальное окружение
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Логи и артефакты
+.logs/
+*.log
+*.retry
+
+# ОС и редакторы
+.DS_Store
+.vscode/
+.idea/

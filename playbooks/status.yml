@@ -1,0 +1,40 @@
+---
+# Просмотр состояния selective-dhcp: активные аренды и последние события DHCP.
+# Пример запуска:
+#   ansible-playbook -i inventory.yml playbooks/status.yml
+
+- name: Статус и журнал selective-dhcp (dnsmasq)
+  hosts: dhcp_host
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Проверить статус службы dnsmasq
+      ansible.builtin.command: systemctl is-active dnsmasq
+      register: dnsmasq_active
+      changed_when: false
+      failed_when: false
+
+    - name: Прочитать активные аренды DHCP
+      ansible.builtin.command: cat /var/lib/misc/dnsmasq.leases
+      register: dnsmasq_leases
+      changed_when: false
+      failed_when: false
+
+    - name: Прочитать последние 40 строк журнала dnsmasq
+      ansible.builtin.command: journalctl -u dnsmasq -n 40 --no-pager
+      register: dnsmasq_logs
+      changed_when: false
+      failed_when: false
+
+    - name: Вывести сводку состояния
+      ansible.builtin.debug:
+        msg: |
+          === Статус dnsmasq ===
+          {{ dnsmasq_active.stdout | default('unknown') }}
+
+          === Активные аренды (/var/lib/misc/dnsmasq.leases) ===
+          {{ dnsmasq_leases.stdout if (dnsmasq_leases.stdout | default('') | length > 0) else '(пока нет активных аренд)' }}
+
+          === Последние события DHCP ===
+          {{ dnsmasq_logs.stdout | default('(журнал пуст)') }}

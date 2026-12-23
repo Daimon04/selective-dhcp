@@ -1,0 +1,8 @@
+# Шаблон Ansible inventory для удалённой установки по SSH.
+# Скопируйте этот файл в inventory.yml (он в .gitignore) и укажите свой хост/LXC.
+all:
+  hosts:
+    dhcp_host:
+      ansible_host: 192.168.0.51
+      ansible_user: root
+      ansible_python_interpreter: /usr/bin/python3

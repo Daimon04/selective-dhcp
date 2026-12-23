@@ -1,0 +1,8 @@
+- Production access: diagnostics
+- Всегда сохранять инварианты безопасности dnsmasq: `port=0` в обоих режимах; режим по умолчанию строго `allowlist` (`dhcp-range=...,static` + `dhcp-ignore=tag:!selective`); режим `full` допускается только при явном `network.mode: full` с проверенным `pool` и `default_profile`. Why: без них сервер может случайно перехватить DHCP или DNS всей домашней сети.
+- Проверять сгенерированный конфиг через `dnsmasq --test` до записи в `/etc/dnsmasq.d/selective-dhcp.conf` и перезапуска службы.
+- Не коммитить реальные `config.yml`, `inventory.yml` и любые файлы с реальными MAC-адресами/IP пользователя.
+- Не использовать `*.example.yml` как runtime fallback.
+- Вся логика валидации и рендера конфига должна жить в одном месте (`scripts/render_config.py`), без дублирования в bash или Ansible.
+- Разбивать составные git-команды на отдельные вызовы (не склеивать через `&&`).
+- Явно указывать файлы в `git add` (без `git add -A` и `git add .`).

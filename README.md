@@ -206,3 +206,10 @@ ruff check scripts/ tests/
 # Проверка синтаксиса Ansible-плейбуков
 ansible-playbook --syntax-check playbooks/deploy.yml playbooks/status.yml
 ```
+
+---
+
+## Лицензия
+
+Проект распространяется под лицензией [Apache 2.0](LICENSE) — можно свободно использовать, изменять и распространять.
+
